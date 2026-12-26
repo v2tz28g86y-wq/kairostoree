@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kairostore</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Figtree:wght@400;600;800&family=Permanent+Marker&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css"></head><body>
+<svg id="fondo" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice"><filter id="h"><feTurbulence baseFrequency=".008" numOctaves="5" seed="4"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .52  2.2 0 0 0 -.7"/></filter><rect width="400" height="800" filter="url(#h)"/><g id="rayos" fill="none" stroke="#fff"></g></svg>
+<div id="cinta"><span></span></div><header><h1 id="nombre">Kairostore</h1><a href="https://instagram.com/kairo.store__">@kairo.store__</a></header>
+<div id="barra"><input id="buscar" type="search" placeholder="Buscar productos"><div id="pills"></div></div>
+<main id="grilla">Cargando…</main>
+<button id="ver">Ver pedido (0)</button>
+
+<dialog id="pedido">
+<button class="g" onclick="pedido.close()">Cerrar</button><h2>Tu pedido</h2><div id="items"></div>
+<input id="cli" placeholder="Nombre">
+<select id="entrega"><option>Envío a domicilio</option><option>Envío a sucursal</option><option>Retiro / punto de encuentro</option></select>
+<textarea id="dir" placeholder="Dirección, localidad, CP o punto de encuentro"></textarea>
+<select id="pago"><option>Efectivo</option><option>Transferencia</option><option>Mercado Pago</option></select>
+<p id="alias"></p><textarea id="nota" placeholder="Aclaraciones (opcional)"></textarea>
+<button onclick="enviar()">Enviar pedido por WhatsApp</button>
+</dialog>
+
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const plata=n=>'$'+Number(n).toLocaleString('es-AR');
+let productos=[],secciones=[],cfg={nombre:'Kairostore',whatsapp:'5491159076484'},cat='',carro=[];
+const talles=x=>(x.talles||'Único').split(',').map(t=>t.trim()).filter(Boolean);
+const hay=(x,c,t)=>!x.sin_stock&&!(c.x||[]).includes(t);
+const sec=x=>secciones.find(s=>s.id===x.seccion_id)?.nombre||'Otros';
+async function cargar(){
+  const [p,s,c]=await Promise.all([db.from('productos').select().eq('estado','publicado').order('id',{ascending:false}),db.from('secciones').select().order('orden'),db.from('config').select().eq('id',1).maybeSingle()]);
+  if(p.error||s.error){$('grilla').textContent='No se pudo cargar la tienda.';return}
+  productos=p.data;secciones=s.data;cfg={...cfg,...c.data?.data};
+  document.title=$('nombre').textContent=cfg.nombre;
+  $('cinta').firstChild.textContent=[cfg.cinta||'Envíos a todo el país',cfg.horarios].filter(Boolean).join('  $  ');
+  $('alias').textContent=cfg.alias?'Alias: '+cfg.alias:'';
+  mostrar();
+}
+const fotos=(x,c)=>c.f.map(f=>`<img src="${esc(f)}" alt="${esc(x.nombre+' '+c.n)}" loading="lazy">`).join('');
+const opciones=(x,c)=>talles(x).map(t=>`<option value="${esc(t)}" ${hay(x,c,t)?'':'disabled'}>${esc(t)}${hay(x,c,t)?'':' (sin stock)'}</option>`).join('');
+function tarjeta(x){
+  const cs=x.colores.length?x.colores:[{n:'Único',f:[]}];
+  const i=Math.max(0,cs.findIndex(c=>talles(x).some(t=>hay(x,c,t)))),c=cs[i];
+  const stock=cs.some(c=>talles(x).some(t=>hay(x,c,t))),off=x.antes>x.precio?Math.round((1-x.precio/x.antes)*100):0;
+  return `<article data-id="${x.id}" class="${stock?'':'agotado'}"><div class="foto"><div class="fotos">${fotos(x,c)}</div>${off?`<span class="off">-${off}%</span>`:''}${stock?'<button class="mas" aria-label="Agregar">+</button>':''}</div><div class="info">${stock?'':'<p>SIN STOCK</p>'}<h3>${esc(x.nombre)}</h3><b>${plata(x.precio)}</b>${off?`<s>${plata(x.antes)}</s>`:''}<select class="color" aria-label="Color">${cs.map((c,j)=>`<option value="${j}" ${j===i?'selected':''}>${esc(c.n)}</option>`).join('')}</select><select class="talle" aria-label="Talle">${opciones(x,c)}</select></div></article>`;
+}
+function mostrar(){
+  const q=$('buscar').value.toLowerCase();
+  const cats=[...secciones.map(s=>s.nombre),'Otros'].filter(n=>productos.some(x=>sec(x)===n));
+  if(!cats.includes(cat))cat='';
+  $('pills').innerHTML=['',...cats].map(c=>`<button class="${c===cat?'on':''}" data-c="${esc(c)}">${esc(c||'Todo')}</button>`).join('');
+  const ver=productos.filter(x=>x.nombre.toLowerCase().includes(q));
+  $('grilla').innerHTML=(!q&&!cat&&ver.length>1?`<h2>$ Destacados</h2><div class="carrusel">${ver.slice(0,6).map(tarjeta).join('')}</div>`:'')+cats.filter(c=>!cat||c===cat).map(c=>{const l=ver.filter(x=>sec(x)===c);return l.length?`<h2>$ ${esc(c)} <small>${l.length}</small></h2><div class="grilla">${l.map(tarjeta).join('')}</div>`:''}).join('')||'<p>No hay productos para mostrar.</p>';
+}
+const datos=el=>{const a=el.closest('article'),x=productos.find(p=>p.id==a.dataset.id);return{a,x,c:x.colores[a.querySelector('.color').value]||{n:'Único',f:[]}}};
+$('grilla').onchange=e=>{if(!e.target.matches('.color'))return;const{a,x,c}=datos(e.target);a.querySelector('.fotos').innerHTML=fotos(x,c);a.querySelector('.fotos').scrollLeft=0;a.querySelector('.talle').innerHTML=opciones(x,c)};
+$('grilla').onclick=e=>{if(!e.target.matches('.mas'))return;const{a,x,c}=datos(e.target),t=a.querySelector('.talle').value;if(!t||!hay(x,c,t))return alert('Ese color y talle no tiene stock.');carro.push({nombre:x.nombre,precio:x.precio,color:c.n,talle:t});pintar()};
+const total=()=>carro.reduce((s,x)=>s+Number(x.precio),0);
+function pintar(){
+  $('ver').textContent=`Ver pedido (${carro.length}) ${plata(total())}`;
+  $('items').innerHTML=carro.map((x,i)=>`<div class="fila">${esc(x.nombre)} · ${esc(x.color)} · ${esc(x.talle)} · ${plata(x.precio)}<button class="g" onclick="carro.splice(${i},1);pintar()">Quitar</button></div>`).join('')+`<b>Total: ${plata(total())}</b>`;
+}
+function enviar(){
+  if(!carro.length||!$('cli').value)return alert('Agregá un producto y poné tu nombre.');
+  const m=`Hola! Soy ${$('cli').value}\n${carro.map(x=>`- ${x.nombre} | Color: ${x.color} | Talle: ${x.talle} | ${plata(x.precio)}`).join('\n')}\nTotal: ${plata(total())}\nEntrega: ${$('entrega').value} ${$('dir').value}\nPago: ${$('pago').value}\n${$('nota').value}`;
+  location.href=`https://wa.me/${cfg.whatsapp.replace(/\D/g,'')}?text=${encodeURIComponent(m)}`;
+}
+$('ver').onclick=()=>{pintar();pedido.showModal()};
+$('buscar').oninput=mostrar;
+$('pills').onclick=e=>{if(e.target.dataset.c!==undefined){cat=e.target.dataset.c;mostrar()}};
+let h='';
+for(let i=0;i<9;i++){let x=Math.random()*400,y=Math.random()*800,d=`M${x} ${y}`;for(let j=0;j<22;j++){x+=Math.random()*24-9;y+=Math.random()*22-7;d+=`L${x} ${y}`}h+=`<path d="${d}" stroke-width="${i%3?0.7:1.8}"/>`}
+$('rayos').innerHTML=h;
+cargar();
+</script></body></html>

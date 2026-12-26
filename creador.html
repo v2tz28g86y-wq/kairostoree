@@ -1,0 +1,86 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Creador Kairostore</title><link rel="stylesheet" href="estilo.css"></head><body><main>
+<div id="login"><h2>Creador Kairostore</h2><input id="mail" type="email" placeholder="Email"><input id="clave" type="password" placeholder="Contraseña"><button onclick="entrar()">Entrar</button></div>
+<div id="app" hidden>
+<button class="g" onclick="db.auth.signOut().then(()=>location.reload())">Salir</button>
+<h2>Secciones</h2><div id="secs"></div><input id="ns" placeholder="Nueva sección"><button onclick="nuevaSec()">Crear sección</button>
+<h2 id="titulo">Nueva remera</h2>
+<input id="pn" placeholder="Nombre"><input id="pp" type="number" inputmode="numeric" placeholder="Precio"><input id="pa" type="number" inputmode="numeric" placeholder="Precio anterior (opcional)"><select id="ps"></select>
+<input id="pt" placeholder="Talles: S, M, L, XL" onchange="colores()"><div id="cols"></div>
+<input id="nc" placeholder="Nuevo color (ej: Negro)"><button class="g" onclick="nuevoColor()">Agregar color</button>
+<button class="g acc" onclick="guardar('borrador')">Guardar borrador</button><button class="acc" onclick="guardar('publicado')">Publicar</button><button class="g" onclick="editar()">Limpiar formulario</button>
+<h2>Productos</h2><div id="lista"></div>
+<h2>Negocio</h2><input id="cn" placeholder="Nombre"><input id="cc" placeholder="Texto de la cinta"><input id="cw" placeholder="WhatsApp: 549..."><input id="ca" placeholder="Alias"><input id="ch" placeholder="Horarios"><button onclick="negocio()">Guardar datos</button>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let secciones=[],productos=[],P;
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+const talles=()=>$('pt').value.split(',').map(t=>t.trim()).filter(Boolean);
+async function iniciar(){
+  const {data}=await db.auth.getSession();if(!data.session)return;
+  if(!ok(await db.rpc('es_dueno'))){await db.auth.signOut();return alert('Esta cuenta no es la dueña.')}
+  $('login').hidden=true;$('app').hidden=false;editar();await cargar();
+  const c=(await db.from('config').select().eq('id',1).maybeSingle()).data?.data||{nombre:'Kairostore',whatsapp:'5491159076484'};
+  for(const [i,k] of campos)$(i).value=c[k]||'';
+}
+async function entrar(){ok(await db.auth.signInWithPassword({email:$('mail').value,password:$('clave').value}));iniciar()}
+async function cargar(){
+  secciones=ok(await db.from('secciones').select().order('orden'));
+  productos=ok(await db.from('productos').select().order('id',{ascending:false}));
+  $('secs').innerHTML=secciones.map((s,i)=>`<div class="fila">${esc(s.nombre)}<span><button class="g chip" onclick="mover(${i},-1)" aria-label="Subir">↑</button><button class="g chip" onclick="mover(${i},1)" aria-label="Bajar">↓</button><button class="g chip" onclick="renombrar(${s.id})">Renombrar</button><button class="g chip" onclick="borrarSec(${s.id})">Borrar</button></span></div>`).join('');
+  const v=$('ps').value;
+  $('ps').innerHTML='<option value="">Sin sección</option>'+secciones.map(s=>`<option value="${s.id}">${esc(s.nombre)}</option>`).join('');$('ps').value=v;
+  $('lista').innerHTML=productos.map(x=>`<div class="fila"><b>${esc(x.nombre)}</b><small>${x.estado}</small><span><button class="chip" onclick="editar(${x.id})">Editar</button><button class="g chip" onclick="estado(${x.id},'${x.estado==='publicado'?'oculto':'publicado'}')">${x.estado==='publicado'?'Ocultar':'Publicar'}</button><button class="g chip" onclick="duplicar(${x.id})">Duplicar</button><button class="g chip" onclick="borrar(${x.id})">Borrar</button></span></div>`).join('');
+}
+async function nuevaSec(){const n=$('ns').value.trim();if(!n)return;ok(await db.from('secciones').insert({nombre:n,orden:Math.max(0,...secciones.map(s=>s.orden))+1}));$('ns').value='';cargar()}
+async function renombrar(id){const n=prompt('Nuevo nombre')?.trim();if(n){ok(await db.from('secciones').update({nombre:n}).eq('id',id));cargar()}}
+async function borrarSec(id){if(confirm('¿Borrar la sección? Los productos quedan sin sección.')){ok(await db.from('secciones').delete().eq('id',id));cargar()}}
+async function mover(i,d){const l=[...secciones];if(!l[i+d])return;[l[i],l[i+d]]=[l[i+d],l[i]];for(const [n,s] of l.entries())ok(await db.from('secciones').update({orden:n}).eq('id',s.id));cargar()}
+function editar(id){
+  const x=productos.find(p=>p.id===id);
+  P={id:x?.id,colores:structuredClone(x?.colores||[])};
+  $('titulo').textContent=x?'Editando: '+x.nombre:'Nueva remera';
+  $('pn').value=x?.nombre||'';$('pp').value=x?.precio||'';$('pa').value=x?.antes||'';$('ps').value=x?.seccion_id||'';$('pt').value=x?x.talles||'Único':'S, M, L, XL';
+  if(x?.sin_stock)P.colores.forEach(c=>c.x=talles());
+  colores();if(x)$('titulo').scrollIntoView();
+}
+function nuevoColor(){const n=$('nc').value.trim();if(!n)return;P.colores.push({n,f:[],x:[]});$('nc').value='';colores()}
+function colores(){
+  $('cols').innerHTML=P.colores.map((c,i)=>`<div class="caja"><b>${esc(c.n)}</b> <button class="g chip" onclick="P.colores.splice(${i},1);colores()">Quitar color</button>
+  <label>Agregar fotos<input type="file" accept="image/*" multiple onchange="sumar(${i},this.files)"></label>
+  <div class="min">${c.f.map((f,j)=>`<div><img src="${esc(f.url||f)}" alt=""><button class="${i||j?'g':''}" onclick="portada(${i},${j})">${i||j?'Portada':'★ Portada'}</button><button class="g" onclick="P.colores[${i}].f.splice(${j},1);colores()">Quitar</button></div>`).join('')}</div>
+  <p>Tocá un talle para marcarlo sin stock:</p>${talles().map((t,j)=>`<button class="chip ${(c.x||[]).includes(t)?'no':'g'}" onclick="agotar(${i},${j})">${esc(t)}</button>`).join('')}</div>`).join('');
+}
+function sumar(i,files){P.colores[i].f.push(...[...files].map(file=>({file,url:URL.createObjectURL(file)})));colores()}
+function portada(i,j){const [c]=P.colores.splice(i,1);c.f.unshift(...c.f.splice(j,1));P.colores.unshift(c);colores()}
+function agotar(i,j){const c=P.colores[i],t=talles()[j];c.x=c.x||[];c.x=c.x.includes(t)?c.x.filter(a=>a!==t):[...c.x,t];colores()}
+async function subir(file){
+  const img=await createImageBitmap(file),k=Math.min(1,1400/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+  cv.width=img.width*k;cv.height=img.height*k;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85)),ruta=crypto.randomUUID()+'.jpg';
+  ok(await db.storage.from('fotos').upload(ruta,blob,{contentType:'image/jpeg'}));
+  return db.storage.from('fotos').getPublicUrl(ruta).data.publicUrl;
+}
+let ocupado=false;
+async function guardar(estado){
+  if(ocupado)return;
+  if(!$('pn').value.trim())return alert('Poné un nombre.');
+  if(estado==='publicado'&&(!(+$('pp').value>0)||!talles().length||!P.colores.length||P.colores.some(c=>!c.f.length)))return alert('Para publicar: precio, talles y al menos un color; cada color con foto.');
+  ocupado=true;document.querySelectorAll('.acc').forEach(b=>b.disabled=true);
+  try{
+    for(const c of P.colores)for(let j=0;j<c.f.length;j++)if(c.f[j].file)c.f[j]=await subir(c.f[j].file);
+    const d={nombre:$('pn').value.trim(),precio:+$('pp').value||0,antes:+$('pa').value||null,seccion_id:+$('ps').value||null,talles:talles().join(', '),colores:P.colores,fotos:P.colores.flatMap(c=>c.f),sin_stock:false,estado};
+    ok(await (P.id?db.from('productos').update(d).eq('id',P.id):db.from('productos').insert(d)));
+    alert(estado==='publicado'?'Publicado.':'Borrador guardado.');editar();await cargar();
+  }catch(e){alert('No se pudo guardar: '+e.message)}
+  ocupado=false;document.querySelectorAll('.acc').forEach(b=>b.disabled=false);
+}
+async function estado(id,e){ok(await db.from('productos').update({estado:e}).eq('id',id));cargar()}
+async function duplicar(id){const {id:_,...x}=productos.find(p=>p.id===id);ok(await db.from('productos').insert({...x,nombre:x.nombre+' (copia)',estado:'borrador'}));cargar()}
+async function borrar(id){if(confirm('¿Borrar este producto?')){ok(await db.from('productos').delete().eq('id',id));if(P.id===id)editar();cargar()}}
+const campos=[['cn','nombre'],['cc','cinta'],['cw','whatsapp'],['ca','alias'],['ch','horarios']];
+async function negocio(){ok(await db.from('config').upsert({id:1,data:Object.fromEntries(campos.map(([i,k])=>[k,$(i).value]))}));alert('Guardado.')}
+iniciar();
+</script></body></html>
