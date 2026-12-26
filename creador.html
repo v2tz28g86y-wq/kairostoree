@@ -40,13 +40,13 @@ async function borrarSec(id){if(confirm('¿Borrar la sección? Los productos que
 async function mover(i,d){const l=[...secciones];if(!l[i+d])return;[l[i],l[i+d]]=[l[i+d],l[i]];for(const [n,s] of l.entries())ok(await db.from('secciones').update({orden:n}).eq('id',s.id));cargar()}
 function editar(id){
   const x=productos.find(p=>p.id===id);
-  P={id:x?.id,colores:structuredClone(x?.colores||[])};
+  P={id:x?.id,colores:structuredClone(x?.colores?.length?x.colores:[{n:'Único',f:[],x:[]}])};
   $('titulo').textContent=x?'Editando: '+x.nombre:'Nueva remera';
   $('pn').value=x?.nombre||'';$('pp').value=x?.precio||'';$('pa').value=x?.antes||'';$('ps').value=x?.seccion_id||'';$('pt').value=x?x.talles||'Único':'S, M, L, XL';
   if(x?.sin_stock)P.colores.forEach(c=>c.x=talles());
   colores();if(x)$('titulo').scrollIntoView();
 }
-function nuevoColor(){const n=$('nc').value.trim();if(!n)return;P.colores.push({n,f:[],x:[]});$('nc').value='';colores()}
+function nuevoColor(){const n=$('nc').value.trim();if(!n)return;P.colores=P.colores.filter(c=>c.n!=='Único'||c.f.length);P.colores.push({n,f:[],x:[]});$('nc').value='';colores()}
 function colores(){
   $('cols').innerHTML=P.colores.map((c,i)=>`<div class="caja"><b>${esc(c.n)}</b> <button class="g chip" onclick="P.colores.splice(${i},1);colores()">Quitar color</button>
   <label>Agregar fotos<input type="file" accept="image/*" multiple onchange="sumar(${i},this.files)"></label>
