@@ -2,13 +2,28 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kairostore</title>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Figtree:wght@400;600;800&family=Permanent+Marker&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilo.css"></head><body>
+<link rel="stylesheet" href="estilo.css"><style>
+.info{cursor:pointer}.foto img{cursor:pointer}
+#ficha{position:fixed;inset:0;z-index:5;background:#0d0d0f;overflow-y:auto}#ficha[hidden]{display:none}
+.hoja{max-width:560px;margin:auto;padding-bottom:110px}
+#cerrar{position:fixed;top:calc(12px + env(safe-area-inset-top));right:14px;width:46px;height:46px;border-radius:50%;background:#000b;color:#fff;z-index:6}
+.escena{position:relative}.escena .fotos{aspect-ratio:4/5}.escena .fotos img{object-fit:contain}
+.flecha{position:absolute;top:45%;width:42px;height:42px;padding:0;border-radius:50%;background:#000a;color:#fff;font-size:1.6rem}
+#cont{position:absolute;bottom:10px;right:12px;background:#000a;padding:4px 12px;border-radius:99px}
+.cuerpo{padding:12px 18px}.cuerpo h2{font-size:2.2rem;margin:6px 0}.precio{font-size:1.9rem;font-weight:800}.precio s{font-size:1rem;color:#777;margin-left:10px}
+#minis{padding:10px 18px}#minis img{width:64px;height:80px;object-fit:cover;border-radius:10px;border:2px solid transparent}#minis img.on{border-color:#fff}
+.spec{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.spec div{border:1px solid #333;border-radius:14px;padding:12px}.spec b{display:block;color:#999;font-size:.85rem}
+.chip.on{background:#fff;color:#000}.chip:disabled{opacity:.35;text-decoration:line-through}
+table{width:100%;border-collapse:collapse;text-align:center}td,th{border-bottom:1px solid #333;padding:8px}
+#agregar{position:fixed;bottom:12px;left:12px;right:12px;width:auto;max-width:536px;margin:auto}
+</style></head><body>
 <svg id="fondo" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice"><filter id="h"><feTurbulence baseFrequency=".008" numOctaves="5" seed="4"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .52  2.2 0 0 0 -.7"/></filter><rect width="400" height="800" filter="url(#h)"/><g id="rayos" fill="none" stroke="#fff"></g></svg>
 <div id="cinta"><span></span></div><header><h1 id="nombre">Kairostore</h1><a href="https://instagram.com/kairo.store__">@kairo.store__</a></header>
 <div id="barra"><input id="buscar" type="search" placeholder="Buscar productos"><div id="pills"></div></div>
 <main id="grilla">Cargando…</main>
 <button id="ver">Ver pedido (0)</button>
 
+<div id="ficha" hidden role="dialog" aria-modal="true" aria-label="Detalle del producto"></div>
 <dialog id="pedido">
 <button class="g" onclick="pedido.close()">Cerrar</button><h2>Tu pedido</h2><div id="items"></div>
 <input id="cli" placeholder="Nombre">
@@ -40,13 +55,45 @@ async function cargar(){
   mostrar();
 }
 const fotos=(x,c)=>c.f.map(f=>`<img src="${esc(f)}" alt="${esc(x.nombre+' '+c.n)}" loading="lazy">`).join('');
-const opciones=(x,c)=>talles(x).map(t=>`<option value="${esc(t)}" ${hay(x,c,t)?'':'disabled'}>${esc(t)}${hay(x,c,t)?'':' (sin stock)'}</option>`).join('');
+const colores=x=>x.colores?.length?x.colores:[{n:'Único',f:[]}];
+const queda=(x,c)=>talles(x).some(t=>hay(x,c,t));
+const descuento=x=>x.antes>x.precio?Math.round((1-x.precio/x.antes)*100):0;
 function tarjeta(x){
-  const cs=x.colores.length?x.colores:[{n:'Único',f:[]}];
-  const i=Math.max(0,cs.findIndex(c=>talles(x).some(t=>hay(x,c,t)))),c=cs[i];
-  const stock=cs.some(c=>talles(x).some(t=>hay(x,c,t))),off=x.antes>x.precio?Math.round((1-x.precio/x.antes)*100):0;
-  return `<article data-id="${x.id}" class="${stock?'':'agotado'}"><div class="foto"><div class="fotos">${fotos(x,c)}</div>${off?`<span class="off">-${off}%</span>`:''}${stock?'<button class="mas" aria-label="Agregar">+</button>':''}</div><div class="info">${stock?'':'<p>SIN STOCK</p>'}<h3>${esc(x.nombre)}</h3><b>${plata(x.precio)}</b>${off?`<s>${plata(x.antes)}</s>`:''}<select class="color" aria-label="Color">${cs.map((c,j)=>`<option value="${j}" ${j===i?'selected':''}>${esc(c.n)}</option>`).join('')}</select><select class="talle" aria-label="Talle">${opciones(x,c)}</select></div></article>`;
+  const cs=colores(x),c=cs.find(c=>queda(x,c))||cs[0],stock=cs.some(c=>queda(x,c)),off=descuento(x);
+  return `<article data-id="${x.id}" class="${stock?'':'agotado'}"><div class="foto"><div class="fotos">${fotos(x,c)}</div>${off?`<span class="off">-${off}%</span>`:''}<button class="mas" aria-label="Ver ${esc(x.nombre)}">+</button></div><div class="info">${stock?'':'<p>SIN STOCK</p>'}<h3>${esc(x.nombre)}</h3><b>${plata(x.precio)}</b>${off?`<s>${plata(x.antes)}</s>`:''}</div></article>`;
 }
+let actual,ci=0,talle='';
+function pintarFicha(){
+  const x=actual,cs=colores(x),c=cs[ci];
+  if(!talle||!hay(x,c,talle))talle=talles(x).find(t=>hay(x,c,t))||'';
+  $('ficha').innerHTML=`<button id="cerrar" aria-label="Cerrar">✕</button><div class="hoja">
+  <div class="escena"><div class="fotos" id="car">${fotos(x,c)}</div>${c.f.length>1?`<button class="flecha" style="left:10px" data-paso="-1" aria-label="Foto anterior">‹</button><button class="flecha" style="right:10px" data-paso="1" aria-label="Foto siguiente">›</button><span id="cont">1 / ${c.f.length}</span>`:''}</div>
+  <div class="min" id="minis">${c.f.length>1?c.f.map((f,i)=>`<img src="${esc(f)}" data-foto="${i}" class="${i?'':'on'}" alt="Foto ${i+1}">`).join(''):''}</div>
+  <div class="cuerpo"><h2>${esc(x.nombre)}</h2><div class="precio">${plata(x.precio)}${descuento(x)?`<s>${plata(x.antes)}</s>`:''}</div>
+  <div class="spec"><div><b>Tela</b>24.1</div><div><b>Costuras</b>Reforzadas</div></div>
+  <p>Color: <b>${esc(c.n)}</b></p>${cs.map((k,i)=>`<button class="chip ${i===ci?'on':'g'}" data-color="${i}">${esc(k.n)}</button>`).join('')}
+  <p>Talle</p>${talles(x).map(t=>`<button class="chip ${t===talle?'on':'g'}" data-talle="${esc(t)}" ${hay(x,c,t)?'':'disabled'}>${esc(t)}</button>`).join('')}
+  <details><summary>Guía de talles</summary><table><tr><th>Talle</th><th>Ancho</th><th>Largo</th></tr><tr><td>S</td><td>50 cm</td><td>68 cm</td></tr><tr><td>M</td><td>52 cm</td><td>70 cm</td></tr><tr><td>L</td><td>54 cm</td><td>72 cm</td></tr><tr><td>XL</td><td>56 cm</td><td>74 cm</td></tr></table><p>Medidas aproximadas.</p></details>
+  <p>✓ Envíos a todo el país<br>✓ Pago en efectivo o transferencia</p></div></div>
+  <button id="agregar" ${talle?'':'disabled'}>${talle?'Agregar al pedido':'Sin stock'}</button>`;
+  $('car').onscroll=()=>{const i=Math.round($('car').scrollLeft/$('car').clientWidth);if($('cont'))$('cont').textContent=`${i+1} / ${c.f.length}`;$('minis').querySelectorAll('img').forEach((m,j)=>m.classList.toggle('on',i===j))};
+}
+function abrir(id){
+  actual=productos.find(p=>p.id==id);ci=Math.max(0,colores(actual).findIndex(c=>queda(actual,c)));talle='';
+  pintarFicha();$('ficha').hidden=false;$('ficha').scrollTop=0;document.body.style.overflow='hidden';history.pushState({ficha:1},'');
+}
+function ocultar(){$('ficha').hidden=true;document.body.style.overflow=''}
+addEventListener('popstate',ocultar);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ficha').hidden)history.back()});
+$('ficha').onclick=e=>{
+  const d=e.target.dataset,car=$('car');
+  if(e.target.id==='cerrar')return history.back();
+  if(d.paso)car.scrollBy({left:car.clientWidth*d.paso,behavior:'smooth'});
+  if(d.foto)car.scrollTo({left:car.clientWidth*d.foto,behavior:'smooth'});
+  if(d.color){ci=+d.color;const y=$('ficha').scrollTop;pintarFicha();$('ficha').scrollTop=y}
+  if(d.talle){talle=d.talle;const y=$('ficha').scrollTop;pintarFicha();$('ficha').scrollTop=y}
+  if(e.target.id==='agregar'&&talle){carro.push({nombre:actual.nombre,precio:actual.precio,color:colores(actual)[ci].n,talle});pintar();history.back()}
+};
 function mostrar(){
   const q=$('buscar').value.toLowerCase();
   const cats=[...secciones.map(s=>s.nombre),'Otros'].filter(n=>productos.some(x=>sec(x)===n));
@@ -55,9 +102,7 @@ function mostrar(){
   const ver=productos.filter(x=>x.nombre.toLowerCase().includes(q));
   $('grilla').innerHTML=(!q&&!cat&&ver.length>1?`<h2>$ Destacados</h2><div class="carrusel">${ver.slice(0,6).map(tarjeta).join('')}</div>`:'')+cats.filter(c=>!cat||c===cat).map(c=>{const l=ver.filter(x=>sec(x)===c);return l.length?`<h2>$ ${esc(c)} <small>${l.length}</small></h2><div class="grilla">${l.map(tarjeta).join('')}</div>`:''}).join('')||'<p>No hay productos para mostrar.</p>';
 }
-const datos=el=>{const a=el.closest('article'),x=productos.find(p=>p.id==a.dataset.id);return{a,x,c:x.colores[a.querySelector('.color').value]||{n:'Único',f:[]}}};
-$('grilla').onchange=e=>{if(!e.target.matches('.color'))return;const{a,x,c}=datos(e.target);a.querySelector('.fotos').innerHTML=fotos(x,c);a.querySelector('.fotos').scrollLeft=0;a.querySelector('.talle').innerHTML=opciones(x,c)};
-$('grilla').onclick=e=>{if(!e.target.matches('.mas'))return;const{a,x,c}=datos(e.target),t=a.querySelector('.talle').value;if(!t||!hay(x,c,t))return alert('Ese color y talle no tiene stock.');carro.push({nombre:x.nombre,precio:x.precio,color:c.n,talle:t});pintar()};
+$('grilla').onclick=e=>{const a=e.target.closest('article');if(a)abrir(a.dataset.id)};
 const total=()=>carro.reduce((s,x)=>s+Number(x.precio),0);
 function pintar(){
   $('ver').textContent=`Ver pedido (${carro.length}) ${plata(total())}`;
