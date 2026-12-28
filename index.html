@@ -16,6 +16,11 @@
 .chip.on{background:#fff;color:#000}.chip:disabled{opacity:.35;text-decoration:line-through}
 table{width:100%;border-collapse:collapse;text-align:center}td,th{border-bottom:1px solid #333;padding:8px}
 #agregar{position:fixed;bottom:12px;left:12px;right:12px;width:auto;max-width:536px;margin:auto}
+.escena .fotos{aspect-ratio:auto;height:min(58vh,520px);background:#e9e7e2}.hoja{padding-bottom:130px}
+.desc{color:#c9c9c9;line-height:1.55;white-space:pre-line;margin:14px 0}h4{margin:20px 0 8px;font-size:1rem}
+.chip.color{display:inline-flex;align-items:center;gap:8px;border-radius:99px}.chip.color img{width:30px;height:30px;border-radius:50%;object-fit:cover}
+.chip.talle{min-width:58px}details{margin:14px 0}summary{cursor:pointer;text-decoration:underline}
+#agregar{box-shadow:0 0 0 12px #0d0d0f;padding:16px}#agregar:disabled{background:#333;color:#999}
 </style></head><body>
 <svg id="fondo" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice"><filter id="h"><feTurbulence baseFrequency=".008" numOctaves="5" seed="4"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .52  2.2 0 0 0 -.7"/></filter><rect width="400" height="800" filter="url(#h)"/><g id="rayos" fill="none" stroke="#fff"></g></svg>
 <div id="cinta"><span></span></div><header><h1 id="nombre">Kairostore</h1><a href="https://instagram.com/kairo.store__">@kairo.store__</a></header>
@@ -70,9 +75,10 @@ function pintarFicha(){
   <div class="escena"><div class="fotos" id="car">${fotos(x,c)}</div>${c.f.length>1?`<button class="flecha" style="left:10px" data-paso="-1" aria-label="Foto anterior">‹</button><button class="flecha" style="right:10px" data-paso="1" aria-label="Foto siguiente">›</button><span id="cont">1 / ${c.f.length}</span>`:''}</div>
   <div class="min" id="minis">${c.f.length>1?c.f.map((f,i)=>`<img src="${esc(f)}" data-foto="${i}" class="${i?'':'on'}" alt="Foto ${i+1}">`).join(''):''}</div>
   <div class="cuerpo"><h2>${esc(x.nombre)}</h2><div class="precio">${plata(x.precio)}${descuento(x)?`<s>${plata(x.antes)}</s>`:''}</div>
+  ${x.descripcion?`<p class="desc">${esc(x.descripcion)}</p>`:''}
+  <h4>Color: ${esc(c.n)}</h4>${cs.map((k,i)=>`<button class="chip color ${i===ci?'on':'g'}" data-color="${i}">${k.f[0]?`<img src="${esc(k.f[0])}" alt="">`:''}${esc(k.n)}</button>`).join('')}
+  <h4>Talle</h4>${talles(x).map(t=>`<button class="chip talle ${t===talle?'on':'g'}" data-talle="${esc(t)}" ${hay(x,c,t)?'':'disabled'}>${esc(t)}</button>`).join('')}
   <div class="spec"><div><b>Tela</b>24.1</div><div><b>Costuras</b>Reforzadas</div></div>
-  <p>Color: <b>${esc(c.n)}</b></p>${cs.map((k,i)=>`<button class="chip ${i===ci?'on':'g'}" data-color="${i}">${esc(k.n)}</button>`).join('')}
-  <p>Talle</p>${talles(x).map(t=>`<button class="chip ${t===talle?'on':'g'}" data-talle="${esc(t)}" ${hay(x,c,t)?'':'disabled'}>${esc(t)}</button>`).join('')}
   <details><summary>Guía de talles</summary><table><tr><th>Talle</th><th>Ancho</th><th>Largo</th></tr><tr><td>S</td><td>50 cm</td><td>68 cm</td></tr><tr><td>M</td><td>52 cm</td><td>70 cm</td></tr><tr><td>L</td><td>54 cm</td><td>72 cm</td></tr><tr><td>XL</td><td>56 cm</td><td>74 cm</td></tr></table><p>Medidas aproximadas.</p></details>
   <p>✓ Envíos a todo el país<br>✓ Pago en efectivo o transferencia</p></div></div>
   <button id="agregar" ${talle?'':'disabled'}>${talle?'Agregar al pedido':'Sin stock'}</button>`;
@@ -86,7 +92,7 @@ function ocultar(){$('ficha').hidden=true;document.body.style.overflow=''}
 addEventListener('popstate',ocultar);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ficha').hidden)history.back()});
 $('ficha').onclick=e=>{
-  const d=e.target.dataset,car=$('car');
+  const d=(e.target.closest('button,[data-foto]')||e.target).dataset,car=$('car');
   if(e.target.id==='cerrar')return history.back();
   if(d.paso)car.scrollBy({left:car.clientWidth*d.paso,behavior:'smooth'});
   if(d.foto)car.scrollTo({left:car.clientWidth*d.foto,behavior:'smooth'});

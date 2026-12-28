@@ -5,6 +5,7 @@
 <h2>Secciones</h2><div id="secs"></div><input id="ns" placeholder="Nueva sección"><button onclick="nuevaSec()">Crear sección</button>
 <h2 id="titulo">Nueva remera</h2>
 <input id="pn" placeholder="Nombre"><input id="pp" type="number" inputmode="numeric" placeholder="Precio"><input id="pa" type="number" inputmode="numeric" placeholder="Precio anterior (opcional)"><select id="ps"></select>
+<textarea id="pd" rows="3" maxlength="400" placeholder="Descripción breve de la remera"></textarea>
 <input id="pt" placeholder="Talles: S, M, L, XL" onchange="colores()"><div id="cols"></div>
 <input id="nc" placeholder="Nuevo color (ej: Negro)"><button class="g" onclick="nuevoColor()">Agregar color</button>
 <button class="g acc" onclick="guardar('borrador')">Guardar borrador</button><button class="acc" onclick="guardar('publicado')">Publicar</button><button class="g" onclick="editar()">Limpiar formulario</button>
@@ -42,7 +43,7 @@ function editar(id){
   const x=productos.find(p=>p.id===id);
   P={id:x?.id,colores:structuredClone(x?.colores?.length?x.colores:[{n:'Único',f:[],x:[]}])};
   $('titulo').textContent=x?'Editando: '+x.nombre:'Nueva remera';
-  $('pn').value=x?.nombre||'';$('pp').value=x?.precio||'';$('pa').value=x?.antes||'';$('ps').value=x?.seccion_id||'';$('pt').value=x?x.talles||'Único':'S, M, L, XL';
+  $('pn').value=x?.nombre||'';$('pd').value=x?.descripcion||'';$('pp').value=x?.precio||'';$('pa').value=x?.antes||'';$('ps').value=x?.seccion_id||'';$('pt').value=x?x.talles||'Único':'S, M, L, XL';
   if(x?.sin_stock)P.colores.forEach(c=>c.x=talles());
   colores();if(x)$('titulo').scrollIntoView();
 }
@@ -71,7 +72,7 @@ async function guardar(estado){
   ocupado=true;document.querySelectorAll('.acc').forEach(b=>b.disabled=true);
   try{
     for(const c of P.colores)for(let j=0;j<c.f.length;j++)if(c.f[j].file)c.f[j]=await subir(c.f[j].file);
-    const d={nombre:$('pn').value.trim(),precio:+$('pp').value||0,antes:+$('pa').value||null,seccion_id:+$('ps').value||null,talles:talles().join(', '),colores:P.colores,fotos:P.colores.flatMap(c=>c.f),sin_stock:false,estado};
+    const d={nombre:$('pn').value.trim(),descripcion:$('pd').value.trim()||null,precio:+$('pp').value||0,antes:+$('pa').value||null,seccion_id:+$('ps').value||null,talles:talles().join(', '),colores:P.colores,fotos:P.colores.flatMap(c=>c.f),sin_stock:false,estado};
     ok(await (P.id?db.from('productos').update(d).eq('id',P.id):db.from('productos').insert(d)));
     alert(estado==='publicado'?'Publicado.':'Borrador guardado.');editar();await cargar();
   }catch(e){alert('No se pudo guardar: '+e.message)}
